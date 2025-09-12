@@ -22,6 +22,13 @@ pygame.display.set_caption("Racing Game")
 
 FPS = 60 
 
+# PATH = [(194, 142), (123, 85), (42, 173), (39, 342), (72, 451), (158, 558),
+#         (225, 653), (273, 724), (394, 685), (397, 534), (482, 474), (592, 558),
+#         (586, 653), (645, 732), (743, 666), (762, 474), (723, 394), (596, 343),
+#         (487, 374), (403, 304), (478, 248), (618, 261), (681, 278), (739, 188),
+#         (695, 90), (528, 58), (388, 62), (299, 121), (260, 212), (295, 307), 
+#         (243, 407), (159, 330)]
+PATH =[(195, 122), (119, 67), (46, 162), (38, 385), (80, 481), (187, 616), (270, 719), (427, 683), (400, 543), (504, 465), (609, 564), (601, 706), (759, 697), (735, 512), (726, 380), (543, 361), (406, 317), (491, 257), (694, 243), (752, 152), (639, 72), (373, 56), (283, 118), (282, 279), (238, 414), (162, 278)]   
 
 class AbstractCar: # all common car functionality between player and computer cars
     def __init__(self, max_vel, rotation_vel):
@@ -72,11 +79,7 @@ class AbstractCar: # all common car functionality between player and computer ca
         self.x, self.y = self.START_POS
         self.angle = 0
         self.vel = 0
-        
-        
-    
-        
-         
+            
 class PlayerCar(AbstractCar):
         IMG = RED_CAR
         START_POS = (180, 200)
@@ -85,12 +88,71 @@ class PlayerCar(AbstractCar):
             self.vel = max(self.vel - self.acceleration / 2, 0)
             self.move()
 
+class ComputerCar(AbstractCar):
+    IMG = GREEN_CAR
+    START_POS = (150, 200)
+    
+    def __init__(self, max_vel, rotation_vel, path=[]):
+        super().__init__(max_vel, rotation_vel)
+        self.target = None 
+        self.path = path
+        self.current_point = 0 # current point in path to follow
+        self.vel = max_vel
+        
+    def draw_points(self, win):
+            for point in self.path:
+                pygame.draw.circle(win, (255,0,0), point, 5)
+                
+    def draw(self, win):
+            super().draw(win)
+            self.draw_points(win)
+            
+    def calculate_angle(self):
+        target_x, target_y = self.path[self.current_point]
+        x_diff = target_x - self.x
+        y_diff = target_y - self.y
 
-def draw(win, images, player_car):
+        if y_diff == 0:
+            desired_radian_angle = math.pi / 2
+        else:
+            desired_radian_angle = math.atan(x_diff / y_diff)
+
+        if target_y > self.y:
+            desired_radian_angle += math.pi
+
+        difference_in_angle = self.angle - math.degrees(desired_radian_angle)
+        if difference_in_angle >= 180:
+            difference_in_angle -= 360
+
+        if difference_in_angle > 0:
+            self.angle -= min(self.rotation_vel, abs(difference_in_angle))
+        else:
+            self.angle += min(self.rotation_vel, abs(difference_in_angle))
+
+    def update_path_point(self):
+        target = self.path[self.current_point]
+        rect = pygame.Rect(
+            self.x, self.y, self.img.get_width(), self.img.get_height())
+        if rect.collidepoint(*target):
+            self.current_point += 1
+
+    def move(self):
+        if self.current_point >= len(self.path):
+            return
+
+        self.calculate_angle()
+        self.update_path_point()
+        super().move()
+
+        
+            
+            
+def draw(win, images, player_car, computer_car):
     for img, pos in images:
         win.blit(img, pos)
         
     player_car.draw(win)   
+    computer_car.draw(win)
     pygame.display.update() # update display with drawn image
     
 def move_player(player_car):
@@ -120,18 +182,25 @@ run = True
 clock = pygame.time.Clock() # to ensure runs at same speed on all computers
 images = [(GRASS, (0,0)), (TRACK, (0,0)), (RED_CAR, (100, 200)), (FINISH, FINISH_POSITION), (TRACK_BORDER, (0,0))]
 player_car = PlayerCar(4, 4)
+computer_car = ComputerCar(4, 8, PATH)
 
 while run:
     clock.tick(FPS) 
     
-    draw(WIN, images, player_car)
+    draw(WIN, images, player_car, computer_car)
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT: # 'x' button on window
             run = False
             break
+
+        # FOR CREATING PATH
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            pos = pygame.mouse.get_pos()
+            computer_car.path.append(pos)
         
     move_player(player_car)
+    computer_car.move()
     
     if player_car.collide(TRACK_BORDER_MASK) != None:
         # print("COLLISION")
@@ -146,5 +215,5 @@ while run:
             player_car.reset()
             
             
-            
+print(computer_car.path)
 pygame.quit()
