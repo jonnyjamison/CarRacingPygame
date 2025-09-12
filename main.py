@@ -8,7 +8,10 @@ GRASS = scale_image(pygame.image.load("imgs/grass.jpg"), 2.5)
 TRACK = scale_image(pygame.image.load("imgs/track.png"), 0.9)
 
 TRACK_BORDER = scale_image(pygame.image.load("imgs/track-border.png"), 0.9)
+TRACK_BORDER_MASK = pygame.mask.from_surface(TRACK_BORDER)
 FINISH = pygame.image.load("imgs/finish.png")
+FINISH_MASK = pygame.mask.from_surface(FINISH)
+FINISH_POSITION = (130, 250)
 
 RED_CAR = scale_image(pygame.image.load("imgs/red-car.png"), 0.55)
 GREEN_CAR = scale_image(pygame.image.load("imgs/green-car.png"), 0.55)
@@ -17,7 +20,7 @@ WIDTH, HEIGHT = TRACK.get_width(), TRACK.get_height()
 WIN = pygame.display.set_mode((WIDTH, HEIGHT)) 
 pygame.display.set_caption("Racing Game")
 
-FPS = 60 # frames per second
+FPS = 60 
 
 
 class AbstractCar: # all common car functionality between player and computer cars
@@ -43,6 +46,10 @@ class AbstractCar: # all common car functionality between player and computer ca
         self.vel = min(self.vel + self.acceleration, self.max_vel)
         self.move()
         
+    def move_backward(self):
+        self.vel = max(self.vel - self.acceleration, -self.max_vel/2)
+        self.move()
+        
     def move(self):
         radians = math.radians(self.angle)
         vertical = math.cos(radians) * self.vel
@@ -51,14 +58,32 @@ class AbstractCar: # all common car functionality between player and computer ca
         self.y -= vertical
         self.x -= horizontal
         
-    def reduce_speed(self):
-        self.vel = max(self.vel - self.acceleration / 2, 0)
-        self.move()
+    def collide(self, mask, x=0, y=0):
+        car_mask = pygame.mask.from_surface(self.img)
+        offset = (int(self.x - x), int(self.y - y))
+        poi = mask.overlap(car_mask, offset)
+        return poi # point of intersection - returns None if no collision
+    
+    def bounce(self):
+        self.vel = -self.vel/1.8
+        self.move() # move car back based on new velocity after bounce
+        
+    def reset(self):
+        self.x, self.y = self.START_POS
+        self.angle = 0
+        self.vel = 0
+        
+        
+    
         
          
 class PlayerCar(AbstractCar):
         IMG = RED_CAR
         START_POS = (180, 200)
+        
+        def reduce_speed(self):
+            self.vel = max(self.vel - self.acceleration / 2, 0)
+            self.move()
 
 
 def draw(win, images, player_car):
@@ -67,12 +92,33 @@ def draw(win, images, player_car):
         
     player_car.draw(win)   
     pygame.display.update() # update display with drawn image
-     
+    
+def move_player(player_car):
+    keys = pygame.key.get_pressed() # returns dictionary of all keys, true if pressed
+    moved = False
+    
+    if keys[pygame.K_a]: # a key - left
+        player_car.rotate(left=True)
+        
+    if keys[pygame.K_d]: # d key - right
+        player_car.rotate(right=True)
+        
+    if keys[pygame.K_w]: # w key - forward
+        moved = True
+        player_car.move_forward()
+        
+    if keys[pygame.K_s]: # s key - backward
+        moved = True
+        player_car.move_backward()
+        
+    if not moved:
+        player_car.reduce_speed()
+
 
 # Setting up main event loop - keeps window alive
 run = True
 clock = pygame.time.Clock() # to ensure runs at same speed on all computers
-images = [(GRASS, (0,0)), (TRACK, (0,0)), (RED_CAR, (100, 200)), (FINISH, (130, -15))]
+images = [(GRASS, (0,0)), (TRACK, (0,0)), (RED_CAR, (100, 200)), (FINISH, FINISH_POSITION), (TRACK_BORDER, (0,0))]
 player_car = PlayerCar(4, 4)
 
 while run:
@@ -85,17 +131,20 @@ while run:
             run = False
             break
         
-    keys = pygame.key.get_pressed() # returns dictionary of all keys being pressed
-    moved = False
-    if keys[pygame.K_a]:
-        player_car.rotate(left=True)
-    if keys[pygame.K_d]:
-        player_car.rotate(right=True)
-    if keys[pygame.K_w]:
-        moved = True # if pressing w key - don't reduce speed
-        player_car.move_forward()
-
-    if not moved:
-        player_car.reduce_speed()
-
+    move_player(player_car)
+    
+    if player_car.collide(TRACK_BORDER_MASK) != None:
+        # print("COLLISION")
+        player_car.bounce()
+        
+    finish_POI_collide = player_car.collide(FINISH_MASK, *FINISH_POSITION)
+    if finish_POI_collide != None:
+        if finish_POI_collide[1] == 0: 
+            player_car.bounce()
+        else:
+            print("FINISH")
+            player_car.reset()
+            
+            
+            
 pygame.quit()
